@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent Office</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='5' y='8' width='22' height='18' rx='7' fill='%233b82f6'/><circle cx='12' cy='17' r='2.5' fill='white'/><circle cx='20' cy='17' r='2.5' fill='white'/><rect x='15' y='2' width='2' height='6' fill='%233b82f6'/></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="scene" class="scene"></div>
+
+    <header class="topbar">
+      <div class="brand card">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="5" y="9" width="22" height="17" rx="7" fill="currentColor" />
+          <circle cx="12" cy="17.5" r="2.4" fill="#fff" />
+          <circle cx="20" cy="17.5" r="2.4" fill="#fff" />
+          <rect x="15" y="3" width="2" height="6" rx="1" fill="currentColor" />
+          <circle cx="16" cy="3.5" r="2.2" fill="currentColor" />
+        </svg>
+        <div>
+          <h1>Agent Office</h1>
+          <p class="live" id="live" data-state="connecting"><span class="pulse"></span><span id="live-text">Connecting…</span></p>
+        </div>
+      </div>
+      <nav class="chips card" id="chips" aria-label="Filter by status"></nav>
+      <div class="tools card">
+        <label class="window">
+          <span>Show</span>
+          <select id="window" aria-label="Time window">
+            <option value="24">Last 24 hours</option>
+            <option value="72">Last 3 days</option>
+            <option value="168">Last 7 days</option>
+          </select>
+        </label>
+        <button type="button" class="icon-btn" id="reset" title="Reset view (R)" aria-label="Reset view">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <aside class="attention card" id="attention" aria-label="Needs attention"></aside>
+
+    <aside class="panel card" id="panel" hidden aria-live="polite">
+      <div class="panel-body" id="panel-body"></div>
+    </aside>
+
+    <div class="empty card" id="empty" hidden>
+      <h2>The office is quiet</h2>
+      <p>No Claude Code sessions in this time window. Start one and its robot will roll in here.</p>
+    </div>
+
+    <p class="hint">Drag to orbit · Scroll to zoom · Click a robot · Double-click a room to zoom in</p>
+
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
