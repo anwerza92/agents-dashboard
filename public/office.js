@@ -4,7 +4,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Robot, STATUS } from './robot.js';
 
-const GAP = 3;
+const GAP = 2.4;
 const DESK_STEP = 3;
 const ROW_GAP = 2.9;
 const DOCK_STEP = 1.3;
@@ -52,20 +52,21 @@ const GEO = {
   leaf: new THREE.IcosahedronGeometry(0.42, 1),
   board: new RoundedBoxGeometry(0.08, 1.15, 2.4, 2, 0.03),
   boardFace: new THREE.PlaneGeometry(2.25, 1.0),
+  boardLeg: new THREE.CylinderGeometry(0.035, 0.035, 0.66, 10),
+  boardFoot: new THREE.BoxGeometry(0.5, 0.04, 0.08),
 };
 
 const MAT = {
   wood: new THREE.MeshStandardMaterial({ color: '#dcc19b', roughness: 0.7 }),
   leg: new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.5, metalness: 0.3 }),
   laptop: new THREE.MeshStandardMaterial({ color: '#cfd6df', roughness: 0.35, metalness: 0.5 }),
-  wall: new THREE.MeshStandardMaterial({ color: '#fbfaf7', roughness: 0.9 }),
   pad: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4, metalness: 0.3 }),
   padRing: new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 0.9 }),
   pot: new THREE.MeshStandardMaterial({ color: '#c2703d', roughness: 0.8 }),
   leaf: new THREE.MeshStandardMaterial({ color: '#4d9a5b', roughness: 0.8, flatShading: true }),
   leaf2: new THREE.MeshStandardMaterial({ color: '#6bb36f', roughness: 0.8, flatShading: true }),
   board: new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.5 }),
-  window: new THREE.MeshStandardMaterial({ color: '#cfe8ff', emissive: '#bfe0ff', emissiveIntensity: 0.35, roughness: 0.1 }),
+  floor: new THREE.MeshStandardMaterial({ color: '#f4f0e8', roughness: 0.9 }),
 };
 
 const boardTexture = (() => {
@@ -157,27 +158,21 @@ class Room {
       return m;
     };
 
-    const floorMat = this.#own(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.hue / 360, 0.32, 0.86), roughness: 0.85 }));
-    const floor = mesh(this.#own(new RoundedBoxGeometry(W, 0.24, D, 3, 0.1)), floorMat, 0, -0.12, 0, false);
-    floor.userData.roomKey = this.key;
-    this.floor = floor;
-    const rugMat = this.#own(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.hue / 360, 0.28, 0.8), roughness: 1 }));
-    mesh(this.#own(new RoundedBoxGeometry(W - 3.4, 0.02, D - 2, 2, 0.01)), rugMat, -0.3, 0.01, 0.2, false);
+    const zoneMat = this.#own(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.hue / 360, 0.55, 0.8), roughness: 0.95 }));
+    const zone = mesh(this.#own(new RoundedBoxGeometry(W - 0.6, 0.03, D - 0.6, 2, 0.015)), zoneMat, 0, 0.015, 0, false);
+    zone.userData.roomKey = this.key;
+    this.floor = zone;
+    const edgeMat = this.#own(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.hue / 360, 0.5, 0.66), roughness: 0.8 }));
+    mesh(this.#own(new RoundedBoxGeometry(W - 0.6, 0.02, 0.14, 2, 0.01)), edgeMat, 0, 0.035, D / 2 - 0.37, false);
 
-    const wallH = 1.5;
-    mesh(this.#own(new THREE.BoxGeometry(W, wallH, 0.2)), MAT.wall, 0, wallH / 2, -D / 2 + 0.1);
-    mesh(this.#own(new THREE.BoxGeometry(0.2, wallH, D)), MAT.wall, -W / 2 + 0.1, wallH / 2, 0);
-    const trimMat = this.#own(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.hue / 360, 0.45, 0.62), roughness: 0.6 }));
-    mesh(this.#own(new THREE.BoxGeometry(W, 0.08, 0.24)), trimMat, 0, wallH, -D / 2 + 0.1);
-    mesh(this.#own(new THREE.BoxGeometry(0.24, 0.08, D)), trimMat, -W / 2 + 0.1, wallH, 0);
-    const panes = Math.max(1, Math.floor(W / 3.8));
-    const paneGeo = this.#own(new THREE.BoxGeometry(2.4, 0.5, 0.04));
-    for (let i = 0; i < panes; i++) mesh(paneGeo, MAT.window, -W / 2 + ((i + 0.5) * W) / panes, 0.95, -D / 2 + 0.22, false);
-
-    const board = mesh(GEO.board, MAT.board, -W / 2 + 0.25, 1.0, -0.4);
-    board.castShadow = false;
+    const bx = -W / 2 + 0.5;
+    mesh(GEO.board, MAT.board, bx, 1.2, -0.4);
+    for (const dz of [-1.05, 1.05]) {
+      mesh(GEO.boardLeg, MAT.leg, bx, 0.33, -0.4 + dz);
+      mesh(GEO.boardFoot, MAT.leg, bx, 0.02, -0.4 + dz);
+    }
     const face = new THREE.Mesh(GEO.boardFace, this.#own(new THREE.MeshStandardMaterial({ map: boardTexture, roughness: 0.6 })));
-    face.position.set(-W / 2 + 0.3, 1.0, -0.4);
+    face.position.set(bx + 0.05, 1.2, -0.4);
     face.rotation.y = Math.PI / 2;
     f.add(face);
 
@@ -188,7 +183,8 @@ class Room {
       const b = mesh(GEO.leaf, MAT.leaf2, x + 0.15 * s, 1.05 * s, z - 0.1 * s);
       b.scale.setScalar(0.7 * s);
     };
-    plant(-W / 2 + 0.7, D / 2 - 0.8, 1);
+    plant(-W / 2 + 0.7, D / 2 - 0.9, 1);
+    plant(-W / 2 + 0.7, -D / 2 + 0.7, 0.8);
     plant(W / 2 - 0.6, -D / 2 + 0.7, 0.85);
 
     for (let i = 0; i < n; i++) {
@@ -371,6 +367,12 @@ export class Office {
     ground.receiveShadow = true;
     scene.add(ground);
 
+    this.officeFloor = new THREE.Mesh(new RoundedBoxGeometry(1, 0.3, 1, 3, 0.12), MAT.floor);
+    this.officeFloor.position.y = -0.15;
+    this.officeFloor.receiveShadow = true;
+    this.officeFloor.visible = false;
+    scene.add(this.officeFloor);
+
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.clock = new THREE.Clock();
@@ -443,6 +445,12 @@ export class Office {
         p.r.group.position.copy(p.r.target);
         p.r.fresh = false;
       }
+    }
+    if (this.floorSize !== `${width}x${depth}`) {
+      this.floorSize = `${width}x${depth}`;
+      this.officeFloor.geometry.dispose();
+      this.officeFloor.geometry = new RoundedBoxGeometry(width + 4, 0.3, depth + 4, 3, 0.15);
+      this.officeFloor.visible = true;
     }
     const r = Math.hypot(width, depth) / 2 + 2;
     this.bounds = { cx: 0, cz: 0, r };
