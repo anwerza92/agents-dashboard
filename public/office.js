@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Robot, STATUS } from './robot.js';
+import { createSky, Deck, holoBoardTexture } from './space.js';
 
 const GAP = 2.4;
 const DESK_STEP = 3;
@@ -50,52 +55,32 @@ const GEO = {
   padRing: new THREE.TorusGeometry(0.4, 0.025, 8, 40),
   pot: new THREE.CylinderGeometry(0.28, 0.22, 0.46, 18),
   leaf: new THREE.IcosahedronGeometry(0.42, 1),
-  board: new RoundedBoxGeometry(0.08, 1.15, 2.4, 2, 0.03),
   boardFace: new THREE.PlaneGeometry(2.25, 1.0),
-  boardLeg: new THREE.CylinderGeometry(0.035, 0.035, 0.66, 10),
-  boardFoot: new THREE.BoxGeometry(0.5, 0.04, 0.08),
+  post: new THREE.CylinderGeometry(0.04, 0.06, 1.9, 10),
+  postTip: new THREE.SphereGeometry(0.06, 12, 10),
+  deskGlow: new THREE.BoxGeometry(1.7, 0.025, 0.025),
+  projector: new THREE.CylinderGeometry(0.34, 0.42, 0.14, 28),
+  projectorRing: new THREE.TorusGeometry(0.3, 0.025, 8, 40),
+  beam: new THREE.CylinderGeometry(0.06, 0.55, 2.3, 32, 1, true),
+  emblem: new THREE.IcosahedronGeometry(0.5, 0),
+  emblemCore: new THREE.OctahedronGeometry(0.22, 0),
+  strip: new THREE.BoxGeometry(1, 0.02, 0.06),
 };
 
 const MAT = {
-  wood: new THREE.MeshStandardMaterial({ color: '#dcc19b', roughness: 0.7 }),
-  leg: new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.5, metalness: 0.3 }),
-  laptop: new THREE.MeshStandardMaterial({ color: '#cfd6df', roughness: 0.35, metalness: 0.5 }),
-  pad: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4, metalness: 0.3 }),
-  padRing: new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 0.9 }),
-  pot: new THREE.MeshStandardMaterial({ color: '#c2703d', roughness: 0.8 }),
-  leaf: new THREE.MeshStandardMaterial({ color: '#4d9a5b', roughness: 0.8, flatShading: true }),
-  leaf2: new THREE.MeshStandardMaterial({ color: '#6bb36f', roughness: 0.8, flatShading: true }),
-  board: new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.5 }),
-  floor: new THREE.MeshStandardMaterial({ color: '#f4f0e8', roughness: 0.9 }),
+  desk: new THREE.MeshStandardMaterial({ color: '#3b4558', roughness: 0.35, metalness: 0.75 }),
+  leg: new THREE.MeshStandardMaterial({ color: '#1e2533', roughness: 0.4, metalness: 0.8 }),
+  laptop: new THREE.MeshStandardMaterial({ color: '#56627a', roughness: 0.3, metalness: 0.8 }),
+  deskGlow: new THREE.MeshStandardMaterial({ color: '#0e7490', emissive: '#22d3ee', emissiveIntensity: 1.8 }),
+  pad: new THREE.MeshStandardMaterial({ color: '#1e2533', roughness: 0.4, metalness: 0.7 }),
+  padRing: new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 2 }),
+  pot: new THREE.MeshStandardMaterial({ color: '#2b3342', roughness: 0.35, metalness: 0.8 }),
+  leaf: new THREE.MeshStandardMaterial({ color: '#2f8f6b', emissive: '#0f766e', emissiveIntensity: 0.25, roughness: 0.8, flatShading: true }),
+  leaf2: new THREE.MeshStandardMaterial({ color: '#4fb38a', emissive: '#14b8a6', emissiveIntensity: 0.2, roughness: 0.8, flatShading: true }),
+  post: new THREE.MeshStandardMaterial({ color: '#2a3140', roughness: 0.35, metalness: 0.85 }),
+  postTip: new THREE.MeshStandardMaterial({ color: '#0e7490', emissive: '#67e8f9', emissiveIntensity: 2.5 }),
+  holo: new THREE.MeshBasicMaterial({ map: holoBoardTexture, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
 };
-
-const boardTexture = (() => {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 228;
-  const g = c.getContext('2d');
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, 512, 228);
-  const notes = ['#fde68a', '#bfdbfe', '#fbcfe8', '#bbf7d0', '#fde68a', '#ddd6fe'];
-  notes.forEach((col, i) => {
-    g.fillStyle = col;
-    g.fillRect(24 + (i % 3) * 80, 24 + Math.floor(i / 3) * 90, 64, 64);
-  });
-  g.strokeStyle = '#3b82f6';
-  g.lineWidth = 5;
-  g.beginPath();
-  g.moveTo(290, 170);
-  g.lineTo(340, 110);
-  g.lineTo(390, 140);
-  g.lineTo(470, 50);
-  g.stroke();
-  g.strokeStyle = '#94a3b8';
-  g.lineWidth = 3;
-  g.strokeRect(280, 30, 200, 160);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-})();
 
 function hashHue(s) {
   let h = 7;
@@ -158,23 +143,48 @@ class Room {
       return m;
     };
 
-    const zoneMat = this.#own(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.hue / 360, 0.55, 0.8), roughness: 0.95 }));
+    const hue = this.hue / 360;
+    const glow = new THREE.Color().setHSL(hue, 0.85, 0.6);
+    const zoneMat = this.#own(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(hue, 0.4, 0.2), emissive: glow, emissiveIntensity: 0.06, metalness: 0.5, roughness: 0.5 }));
     const zone = mesh(this.#own(new RoundedBoxGeometry(W - 0.6, 0.03, D - 0.6, 2, 0.015)), zoneMat, 0, 0.015, 0, false);
     zone.userData.roomKey = this.key;
     this.floor = zone;
-    const edgeMat = this.#own(new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.hue / 360, 0.5, 0.66), roughness: 0.8 }));
-    mesh(this.#own(new RoundedBoxGeometry(W - 0.6, 0.02, 0.14, 2, 0.01)), edgeMat, 0, 0.035, D / 2 - 0.37, false);
-
-    const bx = -W / 2 + 0.5;
-    mesh(GEO.board, MAT.board, bx, 1.2, -0.4);
-    for (const dz of [-1.05, 1.05]) {
-      mesh(GEO.boardLeg, MAT.leg, bx, 0.33, -0.4 + dz);
-      mesh(GEO.boardFoot, MAT.leg, bx, 0.02, -0.4 + dz);
+    const edgeMat = this.#own(new THREE.MeshStandardMaterial({ color: glow, emissive: glow, emissiveIntensity: 1.6 }));
+    const iw = W - 0.7;
+    const id = D - 0.7;
+    for (const [x, z, sx, sz] of [
+      [0, id / 2, iw, 1],
+      [0, -id / 2, iw, 1],
+      [iw / 2, 0, 0.06, id / 0.06],
+      [-iw / 2, 0, 0.06, id / 0.06],
+    ]) {
+      const s = mesh(GEO.strip, edgeMat, x, 0.04, z, false);
+      s.scale.set(sx, 1, sz);
     }
-    const face = new THREE.Mesh(GEO.boardFace, this.#own(new THREE.MeshStandardMaterial({ map: boardTexture, roughness: 0.6 })));
-    face.position.set(bx + 0.05, 1.2, -0.4);
+
+    const bx = -W / 2 + 0.55;
+    for (const dz of [-1.18, 1.18]) {
+      mesh(GEO.post, MAT.post, bx, 0.95, -0.4 + dz);
+      mesh(GEO.postTip, MAT.postTip, bx, 1.92, -0.4 + dz, false);
+    }
+    const face = new THREE.Mesh(GEO.boardFace, MAT.holo);
+    face.position.set(bx, 1.25, -0.4);
     face.rotation.y = Math.PI / 2;
     f.add(face);
+
+    const pz = -D / 2 + 0.75;
+    mesh(GEO.projector, MAT.post, 0, 0.07, pz);
+    const ringMat = this.#own(new THREE.MeshStandardMaterial({ color: glow, emissive: glow, emissiveIntensity: 2.4 }));
+    mesh(GEO.projectorRing, ringMat, 0, 0.15, pz, false).rotation.x = -Math.PI / 2;
+    const beamMat = this.#own(new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    const beam = mesh(GEO.beam, beamMat, 0, 1.3, pz, false);
+    beam.receiveShadow = false;
+    this.emblem = new THREE.Group();
+    this.emblem.position.set(0, 2.75, pz);
+    const wire = new THREE.Mesh(GEO.emblem, this.#own(new THREE.MeshBasicMaterial({ color: glow.clone().multiplyScalar(1.6), wireframe: true, transparent: true, opacity: 0.9 })));
+    const core = new THREE.Mesh(GEO.emblemCore, this.#own(new THREE.MeshStandardMaterial({ color: glow, emissive: glow, emissiveIntensity: 2.2 })));
+    this.emblem.add(wire, core);
+    f.add(this.emblem);
 
     const plant = (x, z, s = 1) => {
       mesh(GEO.pot, MAT.pot, x, 0.23 * s, z).scale.setScalar(s);
@@ -200,7 +210,8 @@ class Room {
         g.add(m);
         return m;
       };
-      add(GEO.deskTop, MAT.wood, 0, 0.76, 0);
+      add(GEO.deskTop, MAT.desk, 0, 0.76, 0);
+      add(GEO.deskGlow, MAT.deskGlow, 0, 0.74, 0.43).castShadow = false;
       add(GEO.deskLeg, MAT.leg, -0.78, 0.36, 0);
       add(GEO.deskLeg, MAT.leg, 0.78, 0.36, 0);
       add(GEO.laptopBase, MAT.laptop, 0, 0.815, -0.05);
@@ -234,6 +245,13 @@ class Room {
     }
 
     this.sign.position.set(0, 0.05, D / 2 + 0.45);
+  }
+
+  tick(dt, t) {
+    if (!this.emblem) return;
+    this.emblem.rotation.y += dt * 0.8;
+    this.emblem.rotation.x = Math.sin(t * 0.7) * 0.25;
+    this.emblem.position.y = 2.75 + Math.sin(t * 1.3) * 0.08;
   }
 
   deskSpot(i) {
@@ -336,10 +354,9 @@ export class Office {
     container.appendChild(this.labels.domElement);
 
     const scene = (this.scene = new THREE.Scene());
-    scene.background = new THREE.Color('#ebe6dc');
-    scene.fog = new THREE.Fog('#ebe6dc', 60, 140);
+    scene.background = new THREE.Color('#03050b');
 
-    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 2500);
     this.camera.position.set(16, 18, 22);
 
     const controls = (this.controls = new OrbitControls(this.camera, renderer.domElement));
@@ -353,25 +370,28 @@ export class Office {
       this.tween = null;
     });
 
-    scene.add(new THREE.HemisphereLight('#ffffff', '#d8c9b0', 1.25));
-    const sun = (this.sun = new THREE.DirectionalLight('#fff6e8', 2.1));
+    this.sky = createSky();
+    scene.add(this.sky);
+
+    scene.add(new THREE.HemisphereLight('#a5c8ff', '#120c24', 0.9));
+    const sun = (this.sun = new THREE.DirectionalLight('#ffe8cc', 2.6));
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
     scene.add(sun, sun.target);
+    const rim = new THREE.DirectionalLight('#5eead4', 0.9);
+    rim.position.set(-20, 8, -25);
+    scene.add(rim);
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: '#e4ded2', roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.24;
-    ground.receiveShadow = true;
-    scene.add(ground);
+    this.deck = new Deck();
+    scene.add(this.deck.group);
 
-    this.officeFloor = new THREE.Mesh(new RoundedBoxGeometry(1, 0.3, 1, 3, 0.12), MAT.floor);
-    this.officeFloor.position.y = -0.15;
-    this.officeFloor.receiveShadow = true;
-    this.officeFloor.visible = false;
-    scene.add(this.officeFloor);
+    this.composer = new EffectComposer(renderer);
+    this.composer.addPass(new RenderPass(scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.75, 0.55, 0.82);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
@@ -446,12 +466,7 @@ export class Office {
         p.r.fresh = false;
       }
     }
-    if (this.floorSize !== `${width}x${depth}`) {
-      this.floorSize = `${width}x${depth}`;
-      this.officeFloor.geometry.dispose();
-      this.officeFloor.geometry = new RoundedBoxGeometry(width + 4, 0.3, depth + 4, 3, 0.15);
-      this.officeFloor.visible = true;
-    }
+    this.deck.resize(width + 4, depth + 4);
     const r = Math.hypot(width, depth) / 2 + 2;
     this.bounds = { cx: 0, cz: 0, r };
     const cam = this.sun.shadow.camera;
@@ -460,9 +475,7 @@ export class Office {
     cam.near = 1;
     cam.far = r * 4 + 40;
     cam.updateProjectionMatrix();
-    this.sun.position.set(r * 0.5 + 6, r + 18, r * 0.35 + 6);
-    this.scene.fog.near = r * 3;
-    this.scene.fog.far = r * 7 + 40;
+    this.sun.position.copy(this.sky.userData.sunDir).multiplyScalar(r + 30);
   }
 
   resetView(instant = false) {
@@ -562,6 +575,8 @@ export class Office {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.labels.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -583,12 +598,16 @@ export class Office {
     this.controls.update();
 
     codeTexture.offset.y = (codeTexture.offset.y + dt * 0.12) % 1;
+    this.sky.position.copy(this.camera.position);
+    this.sky.userData.planet.rotation.y += dt * 0.01;
+    this.deck.tick(t);
     for (const room of this.rooms.values()) {
       room.group.position.lerp(room.target, 1 - Math.exp(-4 * dt));
+      room.tick(dt, t);
       const camLocal = this.tmp.copy(this.camera.position).sub(room.group.position);
       for (const r of room.robots.values()) r.tick(dt, t, camLocal);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
     this.labels.render(this.scene, this.camera);
   }
 }
