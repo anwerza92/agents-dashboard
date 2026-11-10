@@ -195,7 +195,7 @@ export class Robot {
   update(session) {
     this.session = session;
     const title = session.title.length > 30 ? session.title.slice(0, 29) + '…' : session.title;
-    const helpers = session.subagents.filter((a) => a.running).length;
+    const helpers = session.helpers.filter((h) => h.active);
     this.tagEl.dataset.status = session.status;
     this.tagEl.innerHTML = '';
     const dot = document.createElement('span');
@@ -238,21 +238,38 @@ export class Robot {
     }
   }
 
-  setHelpers(n) {
-    while (this.drones.length < n) {
-      const d = new THREE.Group();
-      const body = new THREE.Mesh(G.droneBody, this.accentMat);
-      body.castShadow = true;
-      const ring = new THREE.Mesh(G.droneRing, this.shell);
-      ring.rotation.x = Math.PI / 2;
-      const eye = new THREE.Mesh(G.droneEye, this.eyeMat);
-      eye.position.z = 0.068;
-      d.add(body, ring, eye);
-      d.userData.phase = Math.random() * Math.PI * 2;
-      this.group.add(d);
-      this.drones.push(d);
+  setHelpers(list) {
+    const ids = new Set(list.map((h) => h.id));
+    this.drones = this.drones.filter((d) => {
+      if (ids.has(d.userData.id)) return true;
+      this.group.remove(d);
+      for (const m of d.userData.mats) {
+        m.dispose();
+        this.materials.splice(this.materials.indexOf(m), 1);
+      }
+      return false;
+    });
+    for (const h of list) {
+      let d = this.drones.find((x) => x.userData.id === h.id);
+      if (!d) {
+        d = new THREE.Group();
+        const lightMat = this.#mat({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 1.4 });
+        const body = new THREE.Mesh(G.droneBody, this.shell);
+        body.castShadow = true;
+        const ring = new THREE.Mesh(G.droneRing, lightMat);
+        ring.rotation.x = Math.PI / 2;
+        const eye = new THREE.Mesh(G.droneEye, lightMat);
+        eye.position.z = 0.068;
+        d.add(body, ring, eye);
+        d.userData = { id: h.id, phase: Math.random() * Math.PI * 2, mats: [lightMat], lightMat };
+        if (this.dimmed) this.#dim(lightMat, true);
+        this.group.add(d);
+        this.drones.push(d);
+      }
+      d.userData.status = h.status;
+      d.userData.lightMat.color.set(STATUS[h.status].color);
+      d.userData.lightMat.emissive.set(STATUS[h.status].color);
     }
-    while (this.drones.length > n) this.group.remove(this.drones.pop());
   }
 
   setHover(v) {
@@ -268,14 +285,16 @@ export class Robot {
   setDimmed(v) {
     if (v === this.dimmed) return;
     this.dimmed = v;
-    for (const m of this.materials) {
-      m.transparent = v;
-      m.opacity = v ? 0.16 : 1;
-      m.depthWrite = !v;
-      m.needsUpdate = true;
-    }
+    for (const m of this.materials) this.#dim(m, v);
     this.bubbleMat.opacity = v ? 0.15 : 1;
     this.tagEl.classList.toggle('dim', v);
+  }
+
+  #dim(m, v) {
+    m.transparent = v;
+    m.opacity = v ? 0.16 : 1;
+    m.depthWrite = !v;
+    m.needsUpdate = true;
   }
 
   #goal() {
@@ -434,6 +453,8 @@ export class Robot {
       d.position.set(Math.cos(a) * 0.75, 1.45 + Math.sin(t * 2.4 + i) * 0.1, Math.sin(a) * 0.75);
       d.rotation.y = -a;
       d.children[1].rotation.z = t * 20;
+      const st = d.userData.status;
+      d.userData.lightMat.emissiveIntensity = st === 'error' ? (Math.sin(t * 14) > 0 ? 2.4 : 0.3) : st === 'blocked' || st === 'waiting' ? 0.6 + Math.abs(Math.sin(t * 3)) * 1.4 : 1.4;
     });
   }
 

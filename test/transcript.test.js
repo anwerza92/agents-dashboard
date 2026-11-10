@@ -139,6 +139,51 @@ test('interrupt marks idle, system tags are stripped from prompts', () => {
   assert.equal(cleanText('<command-name>/model</command-name>'), '/model');
 });
 
+function helper(id, type, records, finished = false) {
+  const state = createState(id, { sidechain: true });
+  for (const r of records) feedRecord(state, { ...r, isSidechain: true });
+  return { id, meta: { agentType: type, description: `${type} pass`, finished, spawnDepth: 1 }, state, mtime: state.lastAt };
+}
+
+test('helper transcripts are parsed even though they are side conversations', () => {
+  const h = helper('a1', 'Tester', [prompt(0, 'Test it'), toolUse(1000, 'x', 'Read', { file_path: '/a.js' })]);
+  assert.equal(h.state.toolCount, 1);
+  assert.equal(h.state.firstPrompt, 'Test it');
+});
+
+test('a stuck helper makes its parent blocked and names the helper', () => {
+  const parent = run([prompt(0, 'Ship it'), toolUse(1000, 'ag', 'Agent', { description: 'Run tests' })]);
+  const h = helper('a1', 'Tester', [prompt(2000, 'Run tests'), toolUse(3000, 'b', 'Bash', { command: 'npm test' })]);
+  const out = summarize(parent, T0 + 5 * 60_000, { helpers: [h] });
+  assert.equal(out.status, 'blocked');
+  assert.match(out.reason, /^Tester helper: Stuck on Bash/);
+  assert.equal(out.helpers[0].status, 'blocked');
+});
+
+test('a working helper keeps the parent working with its current step', () => {
+  const parent = run([prompt(0, 'Ship it'), toolUse(1000, 'ag', 'Agent', { description: 'Build' })]);
+  const h = helper('a1', 'Builder', [prompt(2000, 'Build'), toolUse(50_000, 'e', 'Edit', { file_path: '/Users/me/Repos/shop/x.js' }), result(51_000, 'e')]);
+  const out = summarize(parent, T0 + 60_000, { helpers: [h] });
+  assert.equal(out.status, 'working');
+  assert.equal(out.reason, 'Builder helper: Edited x.js');
+  assert.deepEqual(out.filesTouched.recent, ['x.js']);
+});
+
+test('finished helpers do not escalate, but their problems are listed', () => {
+  const parent = run([prompt(0, 'Go'), say(100_000, 'All done.')]);
+  const h = helper(
+    'a1',
+    'Tester',
+    [prompt(1000, 'Test'), toolUse(2000, 'b', 'Bash'), result(3000, 'b', { error: true, text: 'Exit code 1' }), toolUse(4000, 'c', 'Bash'), result(5000, 'c')],
+    true,
+  );
+  const out = summarize(parent, T0 + 200_000, { helpers: [h] });
+  assert.equal(out.status, 'done');
+  assert.equal(out.errorCount, 1);
+  assert.equal(out.errors[0].helper, 'Tester');
+  assert.equal(out.helpers[0].status, 'done');
+});
+
 test('summarize groups worktrees under the repo', () => {
   assert.deepEqual(projectOf('/Users/me/Repos/shop/.claude/worktrees/brave-fox'), { name: 'shop', path: '/Users/me/Repos/shop' });
   const s = run([prompt(0, 'Add cart'), toolUse(1, 't', 'Write', { file_path: '/Users/me/Repos/shop/src/a.js' })]);

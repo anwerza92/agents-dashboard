@@ -162,7 +162,7 @@ function renderPanel(scrollTop = false) {
         <ul class="problems">${s.errors
           .map(
             (e) => `<li data-kind="${e.kind}"><div class="p-top"><span class="kind">${{ denied: 'Denied', error: 'Failed', api: 'API' }[e.kind]}</span>
-              <span class="tool">${esc(e.tool)}</span><time data-ts="${e.at}"></time></div><p>${esc(e.text)}</p></li>`,
+              ${e.helper ? `<span class="who">${esc(e.helper)}</span>` : ''}<span class="tool">${esc(e.tool)}</span><time data-ts="${e.at}"></time></div><p>${esc(e.text)}</p></li>`,
           )
           .join('')}</ul></section>`
     : '';
@@ -170,16 +170,24 @@ function renderPanel(scrollTop = false) {
   const activity = s.activity.length
     ? `<section><h3>Recent activity</h3><ol class="timeline">${s.activity
         .map(
-          (a) => `<li data-ok="${a.ok}"><span class="mark">${a.ok === false ? '✕' : a.ok ? '✓' : '•'}</span><span class="what">${esc(a.label)}</span><time data-ts="${a.at}"></time></li>`,
+          (a) => `<li data-ok="${a.ok}"><span class="mark">${a.ok === false ? '✕' : a.ok ? '✓' : '•'}</span><span class="what">${a.helper ? `<span class="who">${esc(a.helper)}</span>` : ''}${esc(a.label)}</span><time data-ts="${a.at}"></time></li>`,
         )
         .join('')}</ol></section>`
     : '';
 
-  const helpers = s.subagents.length
-    ? `<section><h3>Helper agents <span class="muted">${s.subagents.filter((a) => a.running).length} running</span></h3>
-        <ul class="helpers">${s.subagents
+  const activeHelpers = s.helpers.filter((h) => h.active).length;
+  const helpers = s.helpers.length
+    ? `<section><h3>Helper agents <span class="muted">${activeHelpers ? `${activeHelpers} active` : 'all finished'}</span></h3>
+        <ul class="helpers">${s.helpers
           .map(
-            (a) => `<li data-running="${a.running}"><span class="hdot"></span><span class="h-main"><strong>${esc(a.type)}</strong><span>${esc(a.description)}</span></span><time data-ts="${a.lastAt}"></time></li>`,
+            (h) => `<li data-status="${h.status}" style="--depth:${h.depth - 1}">
+              <span class="hdot"></span>
+              <span class="h-main">
+                <span class="h-top"><strong>${esc(h.type)}</strong><span class="h-status">${STATUS[h.status].label}</span><time data-ts="${h.lastAt}"></time></span>
+                <span class="h-desc">${esc(h.description)}</span>
+                ${h.active || h.status === 'error' ? `<span class="h-reason">${esc(h.reason)}</span>` : ''}
+                <span class="h-meta">${h.toolCount} steps${h.taskProgress.total ? ` · ${h.taskProgress.done}/${h.taskProgress.total} tasks` : ''}${h.errorCount ? ` · <b>${h.errorCount} problem${h.errorCount > 1 ? 's' : ''}</b>` : ''}</span>
+              </span></li>`,
           )
           .join('')}</ul></section>`
     : '';
@@ -215,8 +223,8 @@ function renderPanel(scrollTop = false) {
     ${problems}
     ${s.recap ? `<section><h3>Latest summary</h3><p class="recap">${esc(s.recap.text)}</p></section>` : ''}
     ${s.lastPrompt ? `<section><h3>Latest request</h3><blockquote>${esc(s.lastPrompt)}</blockquote></section>` : ''}
-    ${activity}
     ${helpers}
+    ${activity}
     ${files}
     <footer class="p-foot">${esc(modelLabel(s.model))}<span class="sep">·</span><code>${esc(s.id.slice(0, 8))}</code></footer>`;
   body.scrollTop = keep;

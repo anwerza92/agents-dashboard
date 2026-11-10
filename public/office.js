@@ -568,12 +568,13 @@ export class Office {
   }
 
   #frame() {
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const rawDt = this.clock.getDelta();
+    const dt = Math.min(rawDt, 0.05);
     const t = this.clock.elapsedTime;
 
     if (this.tween) {
       const tw = this.tween;
-      tw.t = Math.min(1, tw.t + dt / 0.9);
+      tw.t = Math.min(1, tw.t + rawDt / 0.9);
       const e = 1 - Math.pow(1 - tw.t, 3);
       this.controls.target.lerpVectors(tw.fromT, tw.toT, e);
       this.camera.position.lerpVectors(tw.fromP, tw.toP, e);
