@@ -95,6 +95,7 @@ class Room {
     this.group = new THREE.Group();
     this.target = new THREE.Vector3();
     this.robots = new Map();
+    this.minis = new Map();
     this.desks = [];
     this.depth = 0;
     this.width = 0;
@@ -248,6 +249,13 @@ class Room {
   }
 
   tick(dt, t) {
+    for (const [id, m] of this.minis) {
+      if (!m.gone) continue;
+      this.group.remove(m.group);
+      m.dispose();
+      this.minis.delete(id);
+      this.office.minis.delete(id);
+    }
     if (!this.emblem) return;
     this.emblem.rotation.y += dt * 0.8;
     this.emblem.rotation.x = Math.sin(t * 0.7) * 0.25;
@@ -268,6 +276,12 @@ class Room {
     return { x: W / 2 - 1.05 - col * 1.15, z: -D / 2 + 1.75 + (j % cap) * DOCK_STEP, yaw: 0 };
   }
 
+  helperSpot(desk, k) {
+    const slots = [[-1.25, 0.2], [1.25, 0.2], [-0.65, -0.85], [0.65, -0.85], [-1.3, -0.75], [1.3, -0.75], [0, -1.35]];
+    const [dx, dz] = slots[k] || [Math.cos(k * 1.3) * 1.5, -1 - (k % 3) * 0.35];
+    return { x: desk.x + dx, z: desk.z + dz, yaw: 0 };
+  }
+
   boardSpot(i) {
     const W = roomWidth(this.deskCount);
     return { x: -W / 2 + 1.25, z: -1.1 + (i % 3) * 0.7, yaw: -Math.PI / 2 };
@@ -285,8 +299,30 @@ class Room {
     this.signEl.querySelector('.room-name').textContent = project.name;
 
     const seen = new Set();
+    const liveMinis = new Set();
     let docked = 0;
     sessions.forEach((s, i) => {
+      const desk = this.deskSpot(i);
+      s.helpers
+        .filter((h) => h.active)
+        .forEach((h, k) => {
+          liveMinis.add(h.id);
+          const hs = { id: h.id, title: h.type, status: h.status, reason: h.reason, taskProgress: h.taskProgress };
+          const spot = this.helperSpot(desk, k);
+          let m = this.minis.get(h.id);
+          if (!m) {
+            m = new Robot(hs, { onSelect: (id) => this.office.select(id), mini: true, selectId: s.id, accentId: s.id });
+            this.minis.set(h.id, m);
+            this.office.minis.set(h.id, m);
+            this.group.add(m.group);
+            m.setSpots({ desk: spot, dock: spot, board: spot }, desk);
+          } else {
+            m.leaving = false;
+            m.update(hs);
+            m.setSpots({ desk: spot, dock: spot, board: spot });
+          }
+          m.parentId = s.id;
+        });
       seen.add(s.id);
       let r = this.robots.get(s.id);
       if (!r) {
@@ -314,12 +350,17 @@ class Room {
       this.robots.delete(id);
       this.office.robots.delete(id);
     }
+    for (const [id, m] of this.minis) if (!liveMinis.has(id)) m.leave();
   }
 
   dispose() {
     for (const [id, r] of this.robots) {
       r.dispose();
       this.office.robots.delete(id);
+    }
+    for (const [id, m] of this.minis) {
+      m.dispose();
+      this.office.minis.delete(id);
     }
     for (const x of this.owned) x.dispose();
     this.signEl.remove();
@@ -333,6 +374,7 @@ export class Office {
     this.onBackground = onBackground;
     this.rooms = new Map();
     this.robots = new Map();
+    this.minis = new Map();
     this.filter = null;
     this.selectedId = null;
     this.hoverId = null;
@@ -529,7 +571,7 @@ export class Office {
 
   setFilter(set) {
     this.filter = set && set.size ? set : null;
-    for (const r of this.robots.values()) r.setDimmed(Boolean(this.filter && !this.filter.has(r.status)));
+    for (const r of [...this.robots.values(), ...this.minis.values()]) r.setDimmed(Boolean(this.filter && !this.filter.has(r.status)));
   }
 
   #bindPointer() {
@@ -539,7 +581,7 @@ export class Office {
       const rect = el.getBoundingClientRect();
       this.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      const hits = [...this.robots.values()].map((r) => r.hit);
+      const hits = [...this.robots.values(), ...this.minis.values()].map((r) => r.hit);
       const h = this.raycaster.intersectObjects(hits, false)[0];
       if (h) return { robot: h.object.userData.robotId };
       const floors = [...this.rooms.values()].map((r) => r.floor).filter(Boolean);
@@ -605,7 +647,8 @@ export class Office {
       room.group.position.lerp(room.target, 1 - Math.exp(-4 * dt));
       room.tick(dt, t);
       const camLocal = this.tmp.copy(this.camera.position).sub(room.group.position);
-      for (const r of room.robots.values()) r.tick(dt, t, camLocal);
+      for (const r of room.robots.values()) r.tick(dt, t, camLocal, rawDt);
+      for (const m of room.minis.values()) m.tick(dt, t, camLocal, rawDt);
     }
     this.composer.render();
     this.labels.render(this.scene, this.camera);

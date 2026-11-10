@@ -36,9 +36,6 @@ const G = {
   hand: new THREE.SphereGeometry(0.068, 14, 12),
   ring: new THREE.RingGeometry(0.46, 0.56, 48),
   hit: new THREE.CylinderGeometry(0.48, 0.48, 1.6, 10),
-  droneBody: new THREE.SphereGeometry(0.075, 16, 12),
-  droneRing: new THREE.TorusGeometry(0.12, 0.014, 6, 28),
-  droneEye: new THREE.SphereGeometry(0.022, 8, 6),
 };
 
 const bubbleCache = new Map();
@@ -87,22 +84,26 @@ function dampAngle(a, b, k, dt) {
 }
 
 export class Robot {
-  constructor(session, { onSelect }) {
+  constructor(session, { onSelect, mini = false, selectId = session.id, accentId = session.id }) {
     this.id = session.id;
+    this.mini = mini;
     this.status = null;
     this.spots = null;
     this.trip = null;
-    this.nextTrip = 8 + Math.random() * 20;
+    this.nextTrip = mini ? Infinity : 8 + Math.random() * 20;
     this.nextBlink = 1 + Math.random() * 4;
     this.blinkT = 0;
     this.wavePhase = Math.random() * 10;
     this.hovered = false;
     this.selected = false;
     this.dimmed = false;
-    this.drones = [];
+    this.baseScale = mini ? 0.62 : 1.15;
+    this.appear = 0;
+    this.leaving = false;
+    this.gone = false;
     this.materials = [];
 
-    const accent = accentFor(session.id);
+    const accent = accentFor(accentId);
     const shell = this.#mat({ color: '#f5f1ea', roughness: 0.42 });
     const accentMat = this.#mat({ color: accent, roughness: 0.48 });
     const dark = this.#mat({ color: '#1f2937', roughness: 0.35, metalness: 0.2 });
@@ -113,7 +114,7 @@ export class Robot {
     this.eyeMat = this.#mat({ color: '#ffffff', emissive: '#c9f3ff', emissiveIntensity: 1.6 });
 
     this.group = new THREE.Group();
-    this.group.scale.setScalar(1.15);
+    this.group.scale.setScalar(0.001);
     this.rig = new THREE.Group();
     this.group.add(this.rig);
 
@@ -169,18 +170,18 @@ export class Robot {
 
     this.hit = new THREE.Mesh(G.hit, new THREE.MeshBasicMaterial({ visible: false }));
     this.hit.position.y = 0.8;
-    this.hit.userData.robotId = this.id;
+    this.hit.userData.robotId = selectId;
     this.group.add(this.hit);
 
     this.tagEl = document.createElement('button');
-    this.tagEl.className = 'robot-tag';
+    this.tagEl.className = mini ? 'robot-tag mini' : 'robot-tag';
     this.tagEl.type = 'button';
     this.tagEl.addEventListener('click', (e) => {
       e.stopPropagation();
-      onSelect(this.id);
+      onSelect(selectId);
     });
     this.tag = new CSS2DObject(this.tagEl);
-    this.tag.position.set(0, 2.2, 0);
+    this.tag.position.set(0, mini ? 2.6 : 2.2, 0);
     this.group.add(this.tag);
 
     this.update(session);
@@ -195,7 +196,6 @@ export class Robot {
   update(session) {
     this.session = session;
     const title = session.title.length > 30 ? session.title.slice(0, 29) + '…' : session.title;
-    const helpers = session.helpers.filter((h) => h.active);
     this.tagEl.dataset.status = session.status;
     this.tagEl.innerHTML = '';
     const dot = document.createElement('span');
@@ -212,7 +212,6 @@ export class Robot {
     }
     this.tagEl.title = `${STATUS[session.status].label}: ${session.reason}`;
     this.setStatus(session.status);
-    this.setHelpers(helpers);
   }
 
   setStatus(status) {
@@ -228,48 +227,18 @@ export class Robot {
     this.trip = null;
   }
 
-  setSpots(spots) {
+  setSpots(spots, from = null) {
     const first = !this.spots;
     this.spots = spots;
     if (first) {
-      const s = this.#goal();
+      const s = from || this.#goal();
       this.group.position.set(s.x, 0, s.z);
-      this.group.rotation.y = s.yaw;
+      this.group.rotation.y = this.#goal().yaw;
     }
   }
 
-  setHelpers(list) {
-    const ids = new Set(list.map((h) => h.id));
-    this.drones = this.drones.filter((d) => {
-      if (ids.has(d.userData.id)) return true;
-      this.group.remove(d);
-      for (const m of d.userData.mats) {
-        m.dispose();
-        this.materials.splice(this.materials.indexOf(m), 1);
-      }
-      return false;
-    });
-    for (const h of list) {
-      let d = this.drones.find((x) => x.userData.id === h.id);
-      if (!d) {
-        d = new THREE.Group();
-        const lightMat = this.#mat({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 1.4 });
-        const body = new THREE.Mesh(G.droneBody, this.shell);
-        body.castShadow = true;
-        const ring = new THREE.Mesh(G.droneRing, lightMat);
-        ring.rotation.x = Math.PI / 2;
-        const eye = new THREE.Mesh(G.droneEye, lightMat);
-        eye.position.z = 0.068;
-        d.add(body, ring, eye);
-        d.userData = { id: h.id, phase: Math.random() * Math.PI * 2, mats: [lightMat], lightMat };
-        if (this.dimmed) this.#dim(lightMat, true);
-        this.group.add(d);
-        this.drones.push(d);
-      }
-      d.userData.status = h.status;
-      d.userData.lightMat.color.set(STATUS[h.status].color);
-      d.userData.lightMat.emissive.set(STATUS[h.status].color);
-    }
+  leave() {
+    this.leaving = true;
   }
 
   setHover(v) {
@@ -306,7 +275,7 @@ export class Robot {
     return s.desk;
   }
 
-  tick(dt, t, camLocal) {
+  tick(dt, t, camLocal, realDt = dt) {
     const st = this.status;
     if (st === 'working' && this.spots) {
       this.nextTrip -= dt;
@@ -448,14 +417,12 @@ export class Robot {
     const glow = this.hovered || this.selected ? 0.12 : 0;
     this.shell.emissive.setScalar(glow);
 
-    this.drones.forEach((d, i) => {
-      const a = t * 1.3 + d.userData.phase + (i * Math.PI * 2) / this.drones.length;
-      d.position.set(Math.cos(a) * 0.75, 1.45 + Math.sin(t * 2.4 + i) * 0.1, Math.sin(a) * 0.75);
-      d.rotation.y = -a;
-      d.children[1].rotation.z = t * 20;
-      const st = d.userData.status;
-      d.userData.lightMat.emissiveIntensity = st === 'error' ? (Math.sin(t * 14) > 0 ? 2.4 : 0.3) : st === 'blocked' || st === 'waiting' ? 0.6 + Math.abs(Math.sin(t * 3)) * 1.4 : 1.4;
-    });
+    this.appear = Math.min(1, Math.max(0, this.appear + (this.leaving ? -realDt * 2.5 : realDt * 2)));
+    const a = this.appear;
+    const pop = a < 1 ? 1 - Math.pow(1 - a, 3) + Math.sin(a * Math.PI) * 0.12 : 1;
+    this.group.scale.setScalar(Math.max(0.001, this.baseScale * pop));
+    this.tagEl.style.opacity = a < 1 ? String(a) : '';
+    if (this.leaving && a <= 0) this.gone = true;
   }
 
   dispose() {
