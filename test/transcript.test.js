@@ -184,6 +184,43 @@ test('finished helpers do not escalate, but their problems are listed', () => {
   assert.equal(out.helpers[0].status, 'done');
 });
 
+const apiError = (ms, text) => ({
+  ...base,
+  type: 'assistant',
+  timestamp: iso(ms),
+  isApiErrorMessage: true,
+  error: 'rate_limit',
+  message: { model: '<synthetic>', content: [{ type: 'text', text }], stop_reason: 'stop_sequence' },
+});
+
+test('an API error clears once the agent carries on successfully', () => {
+  const s = run([
+    prompt(0, 'Build it'),
+    apiError(1000, "You've hit your 5-hour limit"),
+    toolUse(60_000, 'e', 'Edit', { file_path: '/a.js' }),
+    result(61_000, 'e'),
+  ]);
+  assert.equal(deriveStatus(s, T0 + 150_000).status, 'working');
+  assert.equal(s.errorCount, 1);
+});
+
+test('a helper that recovered from an API error and finished does not flag its parent', () => {
+  const parent = run([prompt(0, 'Go'), toolUse(1000, 'ag', 'Agent', { description: 'Code' })]);
+  const h = helper('a1', 'Coder', [prompt(2000, 'Code'), apiError(3000, 'limit'), toolUse(50_000, 'e', 'Edit', { file_path: '/a.js' }), result(51_000, 'e')], true);
+  const out = summarize(parent, T0 + 60_000, { helpers: [h] });
+  assert.equal(out.helpers[0].status, 'done');
+  assert.notEqual(out.status, 'error');
+});
+
+test('a finished helper never escalates its parent, even if it ended badly', () => {
+  const parent = run([prompt(0, 'Go'), toolUse(1000, 'ag', 'Agent', { description: 'Code' })]);
+  const h = helper('a1', 'Coder', [prompt(2000, 'Code'), apiError(3000, 'limit')], true);
+  const out = summarize(parent, T0 + 60_000, { helpers: [h] });
+  assert.equal(out.helpers[0].status, 'error');
+  assert.equal(out.helpers[0].active, false);
+  assert.equal(out.status, 'working');
+});
+
 test('summarize groups worktrees under the repo', () => {
   assert.deepEqual(projectOf('/Users/me/Repos/shop/.claude/worktrees/brave-fox'), { name: 'shop', path: '/Users/me/Repos/shop' });
   const s = run([prompt(0, 'Add cart'), toolUse(1, 't', 'Write', { file_path: '/Users/me/Repos/shop/src/a.js' })]);
