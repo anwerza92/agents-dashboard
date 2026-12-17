@@ -10,5 +10,13 @@
   },
   "engines": {
     "node": ">=20"
-  }
+  },
+  "bin": {
+    "agent-office": "server.js"
+  },
+  "files": [
+    "server.js",
+    "lib",
+    "public"
+  ]
 }

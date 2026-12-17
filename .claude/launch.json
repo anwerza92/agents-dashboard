@@ -3,8 +3,10 @@
   "configurations": [
     {
       "name": "agent-office",
-      "runtimeExecutable": "/opt/homebrew/bin/node",
-      "runtimeArgs": ["server.js"],
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server.js"
+      ],
       "port": 4317
     }
   ]

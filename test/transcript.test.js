@@ -229,3 +229,8 @@ test('summarize groups worktrees under the repo', () => {
   assert.equal(out.branch, 'feat/cart');
   assert.deepEqual(out.filesTouched.recent, ['src/a.js']);
 });
+
+test('projectOf understands Windows paths', () => {
+  assert.deepEqual(projectOf('C:\\Users\\me\\Repos\\shop\\.claude\\worktrees\\brave-fox'), { name: 'shop', path: 'C:\\Users\\me\\Repos\\shop' });
+  assert.deepEqual(projectOf('C:\\Users\\me\\Repos\\shop'), { name: 'shop', path: 'C:\\Users\\me\\Repos\\shop' });
+});

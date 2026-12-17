@@ -1,9 +1,17 @@
+#!/usr/bin/env node
 import http from 'node:http';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 import { TranscriptStore, watchTree } from './lib/store.js';
+
+const [major] = process.versions.node.split('.').map(Number);
+if (major < 20) {
+  console.error(`Agent Office needs Node.js 20 or newer (you have ${process.versions.node}).`);
+  process.exit(1);
+}
 
 const ROOT = process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects');
 const PORT = Number(process.env.PORT || 4317);
@@ -110,7 +118,19 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`Port ${PORT} is already in use. Stop the other process or pick another port: PORT=4318 npm start`);
+  } else {
+    console.error(err.message);
+  }
+  process.exit(1);
+});
+
 server.listen(PORT, HOST, () => {
   console.log(`Agent Office running at http://localhost:${PORT}`);
   console.log(`Watching ${ROOT}`);
+  if (!fs.existsSync(ROOT)) {
+    console.warn('That folder does not exist yet. Start a Claude Code session, or set CLAUDE_PROJECTS_DIR to where your transcripts live.');
+  }
 });
